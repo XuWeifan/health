@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>医保病理云平台 - 采集监测</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://fastly.jsdelivr.net/npm/echarts@5.4.3/map/js/province/jiangsu.js"></script>
+    
+    <style>
+        /* 基础重置与紧凑布局 */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background-color: #f0f4f8; color: #333; height: 100vh; display: flex; flex-direction: column; overflow: hidden; font-size: 13px; }
+        svg { width: 1em; height: 1em; fill: currentColor; }
+
+        /* 顶部导航 */
+        .header { height: 50px; background-color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); z-index: 100; }
+        .header-left { display: flex; align-items: center; gap: 30px; }
+        .logo { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: bold; color: #1e293b; }
+        .logo-icon { width: 28px; height: 28px; background-color: #2563eb; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: white; }
+        .nav-menu { display: flex; gap: 24px; height: 100%; }
+        .nav-item { display: flex; align-items: center; gap: 6px; color: #64748b; cursor: pointer; height: 50px; border-bottom: 2px solid transparent; }
+        .nav-item.active { color: #2563eb; border-bottom-color: #2563eb; font-weight: 500; }
+        .header-right { display: flex; align-items: center; gap: 16px; }
+        .avatar { width: 28px; height: 28px; border-radius: 50%; background-color: #e2e8f0; }
+
+        /* 主体布局 */
+        .main-container { display: flex; flex: 1; overflow: hidden; }
+        
+        /* 左侧侧边栏 */
+        .sidebar { width: 200px; background-color: #fff; display: flex; flex-direction: column; border-right: 1px solid #e2e8f0; overflow-y: auto; }
+        .menu-list { padding: 12px; flex: 1; }
+        .menu-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 6px; color: #475569; cursor: pointer; margin-bottom: 2px; transition: all 0.2s; }
+        .menu-item:hover { background-color: #f8fafc; }
+        .menu-item.active { background-color: #3b82f6; color: white; }
+        
+        /* 二级菜单 */
+        .submenu { padding-left: 16px; display: none; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+        .submenu.open { display: flex; }
+        .submenu-item { padding: 8px 12px; font-size: 12px; color: #64748b; border-radius: 4px; cursor: pointer; }
+        .submenu-item:hover { background-color: #f1f5f9; color: #1e293b; }
+        .submenu-item.active { color: #2563eb; background-color: #eff6ff; font-weight: 500; }
+        .arrow-icon { margin-left: auto; transition: transform 0.3s; width: 12px; height: 12px; }
+        .menu-item.open .arrow-icon { transform: rotate(90deg); }
+
+        /* 右侧内容区 */
+        .content { flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+
+        /* 全局筛选栏 */
+        .filter-bar { display: flex; align-items: center; gap: 12px; background: #fff; padding: 10px 16px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.02); flex-wrap: wrap; }
+        .filter-group { display: flex; align-items: center; gap: 6px; }
+        .filter-label { color: #475569; font-size: 12px; }
+        .select-input { padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 12px; outline: none; min-width: 120px; }
+        
+        /* 日期筛选组件 */
+        .date-tabs { display: flex; border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden; }
+        .date-tab { padding: 5px 12px; font-size: 12px; background: #fff; border: none; border-right: 1px solid #e2e8f0; color: #64748b; cursor: pointer; }
+        .date-tab.active { background: #eff6ff; color: #2563eb; }
+        .custom-date-picker { display: none; align-items: center; gap: 6px; margin-left: 10px; }
+        .custom-date-picker.show { display: flex; }
+        .date-input { padding: 5px 8px; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 12px; }
+
+        /* 页面区块通用样式 */
+        .page-section { display: none; flex-direction: column; gap: 12px; }
+        .page-section.active { display: flex; }
+        .panel { background: #fff; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.02); display: flex; flex-direction: column; }
+        .panel-title { font-size: 14px; font-weight: bold; color: #1e293b; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        
+        /* 卡片布局 */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+        .stat-card { background: #fff; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.02); display: flex; flex-direction: column; justify-content: center; }
+        .stat-title { font-size: 12px; color: #64748b; margin-bottom: 4px; }
+        .stat-value { font-size: 22px; font-weight: bold; color: #1e293b; }
+        .stat-value span { font-size: 12px; font-weight: normal; color: #64748b; }
+        
+        /* 图表容器 */
+        .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .chart-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+        .chart-box { width: 100%; height: 220px; }
+        .chart-box-large { width: 100%; height: 320px; }
+
+        /* 排行榜表格 */
+        .table-container { width: 100%; overflow-x: auto; max-height: 200px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th { text-align: left; padding: 8px 12px; color: #64748b; font-weight: 500; border-bottom: 1px solid #f1f5f9; background: #f8fafc; position: sticky; top: 0; }
+        td { padding: 8px 12px; color: #1e293b; border-bottom: 1px dashed #f1f5f9; }
+        .rank-badge { display: inline-block; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 4px; color: #fff; font-weight: bold; font-size: 11px; }
+        .rank-1 { background: #f59e0b; } .rank-2 { background: #94a3b8; } .rank-3 { background: #d97706; } .rank-other { background: #e2e8f0; color: #64748b; }
+
+        /* 预警列表 */
+        .alert-list { display: flex; flex-direction: column; gap: 8px; }
+        .alert-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 6px; background: #fffbeb; border: 1px solid #fef3c7; }
+        .alert-title { font-size: 13px; font-weight: 500; color: #92400e; margin-bottom: 2px; }
+        .alert-desc { font-size: 12px; color: #b45309; }
+
+        /* 数据流转状态 */
+        .flow-container { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; background: #f8fafc; border-radius: 8px; margin-bottom: 10px; }
+        .flow-step { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; flex: 1; position: relative; }
+        .flow-step:not(:last-child)::after { content: '→'; position: absolute; right: -10px; top: 15px; color: #cbd5e1; font-size: 16px; }
+        .flow-icon { width: 36px; height: 36px; background: #eff6ff; color: #3b82f6; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+        .flow-name { font-size: 13px; color: #1e293b; font-weight: 500; }
+        .flow-time { font-size: 11px; color: #64748b; }
+        .flow-count { font-size: 14px; font-weight: bold; color: #3b82f6; }
+
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <header class="header">
+        <div class="header-left">
+            <div class="logo">
+                <div class="logo-icon"><svg viewBox="0 0 24 24" style="width: 16px; height: 16px;"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" fill="currentColor"/></svg></div>
+                医保病理云平台
+            </div>
+            <nav class="nav-menu">
+                <div class="nav-item">组织管理应用</div>
+                <div class="nav-item">系统管理应用</div>
+                <div class="nav-item active">监管端应用</div>
+                <div class="nav-item">医院端应用</div>
+            </nav>
+        </div>
+        <div class="header-right">
+            <span>武汉人民医院测试02</span>
+            <div class="avatar"></div>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <aside class="sidebar">
+            <div class="menu-list">
+                <div class="menu-item">数字切片资产</div>
+                <div class="menu-item">区域运营</div>
+                
+                <div class="menu-item open" onclick="toggleMenu(this)">
+                    采集监测
+                    <svg class="arrow-icon" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+                </div>
+                <div class="submenu open">
+                    <div class="submenu-item active" onclick="switchPage('page-cloud', this)">病理数据上云监测</div>
+                    <div class="submenu-item" onclick="switchPage('page-quality', this)">病理数据质量监测</div>
+                    <div class="submenu-item" onclick="switchPage('page-index', this)">病理索引上报监测</div>
+                    <div class="submenu-item" onclick="switchPage('page-view', this)">病理数据调阅监测</div>
+                    <div class="submenu-item" onclick="switchPage('page-storage', this)">病理存储资源监测</div>
+                </div>
+
+                <div class="menu-item">调阅监测</div>
+                <div class="menu-item">区域质控</div>
+            </div>
+        </aside>
+
+        <main class="content">
+            <!-- 全局筛选栏 -->
+            <div class="filter-bar">
+                <div class="filter-group">
+                    <span class="filter-label">日期：</span>
+                    <div class="date-tabs">
+                        <button class="date-tab active" onclick="switchDateTab('all', this)">全部</button>
+                        <button class="date-tab" onclick="switchDateTab('year', this)">年</button>
+                        <button class="date-tab" onclick="switchDateTab('month', this)">月</button>
+                        <button class="date-tab" onclick="switchDateTab('custom', this)">自定义</button>
+                    </div>
+                    <div class="custom-date-picker" id="customDatePicker">
+                        <input type="date" class="date-input" value="2023-01-01"> 至 <input type="date" class="date-input" value="2023-12-31">
+                    </div>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-label">区域/机构：</span>
+                    <select class="select-input" id="citySelect" onchange="handleCityChange()">
+                        <option value="">江苏省 (全省)</option>
+                        <option value="nanjing">南京市</option>
+                        <option value="suzhou">苏州市</option>
+                        <option value="wuxi">无锡市</option>
+                    </select>
+                    <select class="select-input" id="districtSelect" onchange="handleDistrictChange()">
+                        <option value="">全部区县</option>
+                    </select>
+                    <select class="select-input" id="orgSelect">
+                        <option value="">全部医疗机构</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- ================= 页面1：病理数据上云监测 ================= -->
+            <div id="page-cloud" class="page-section active">
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-title">接入医疗机构数量</div><div class="stat-value">11 <span>家</span></div></div>
+                    <div class="stat-card"><div class="stat-title">上云病理数量</div><div class="stat-value">43 <span>例</span></div></div>
+                    <div class="stat-card"><div class="stat-title">上云切片数量</div><div class="stat-value">47 <span>张</span></div></div>
+                    <div class="stat-card"><div class="stat-title">上云报告数量</div><div class="stat-value">43 <span>份</span></div></div>
+                </div>
+
+                <div class="chart-row">
+                    <div class="panel">
+                        <div class="panel-title">不同类型病理数据上云占比</div>
+                        <div id="chartCloudPie" class="chart-box"></div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-title">病理数据上云趋势情况</div>
+                        <div id="chartCloudTrend" class="chart-box"></div>
+                    </div>
+                </div>
+
+                <div class="chart-row">
+                    <div class="panel">
+                        <div class="panel-title">上云排行榜 (医疗机构/区域)</div>
+                        <div class="table-container">
+                            <table id="cloudRankTable">
+                                <thead><tr><th>排名</th><th>名称</th><th>上云病理数</th><th>上云切片数</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-title">医疗机构数据上云异常预警</div>
+                        <div class="alert-list" id="cloudAlertList"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= 页面2：病理数据质量监测 ================= -->
+            <div id="page-quality" class="page-section">
+                <!-- 需求补充：全省病理数据整体质控与合格情况 -->
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-title">总质控数量</div><div class="stat-value">1,200 <span>例</span></div></div>
+                    <div class="stat-card"><div class="stat-title">合格数量</div><div class="stat-value" style="color:#10b981;">1,150 <span>例</span></div></div>
+                    <div class="stat-card"><div class="stat-title">整体合格率</div><div class="stat-value" style="color:#10b981;">95.8 <span>%</span></div></div>
+                    <div class="stat-card"><div class="stat-title">不合格数量</div><div class="stat-value" style="color:#ef4444;">50 <span>例</span></div></div>
+                </div>
+
+                <div class="chart-row">
+                    <!-- 需求补充：五维质控情况 -->
+                    <div class="panel">
+                        <div class="panel-title">数据质控维度情况 (一致性/完整性等)</div>
+                        <div id="chartQualityRadar" class="chart-box"></div>
+                    </div>
+                    <!-- 需求对应：不同病理申请类型的质控结果(不合格占比) -->
+                    <div class="panel">
+                        <div class="panel-title">不同病理类型不合格占比与数量</div>
+                        <div id="chartQualityPie" class="chart-box"></div>
+                    </div>
+                </div>
+                
+                <div class="chart-row">
+                    <div class="panel">
+                        <div class="panel-title">不同病理类型合格数量趋势 (按日期)</div>
+                        <div id="chartQualityLine" class="chart-box"></div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-title">数字化切片质量排行</div>
+                        <div class="table-container" style="max-height: 220px;">
+                            <table id="qualityRankTable">
+                                <thead><tr><th>排名</th><th>名称</th><th>质控总数</th><th>合格数</th><th>合格率</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= 页面3：病理索引上报监测 ================= -->
+            <div id="page-index" class="page-section">
+                <!-- 需求补充：索引上报情况概览 -->
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-title">索引上报总数</div><div class="stat-value">1,195 <span>份</span></div></div>
+                    <div class="stat-card"><div class="stat-title">上报成功数</div><div class="stat-value" style="color:#10b981;">1,180 <span>份</span></div></div>
+                    <div class="stat-card"><div class="stat-title">上报失败数</div><div class="stat-value" style="color:#ef4444;">15 <span>份</span></div></div>
+                    <div class="stat-card"><div class="stat-title">上报成功率</div><div class="stat-value" style="color:#10b981;">98.7 <span>%</span></div></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-title">数据流转状态与耗时情况</div>
+                    <div class="flow-container">
+                        <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" fill="none" stroke="currentColor" stroke-width="2"/></svg></div><div class="flow-name">医疗机构上传</div><div class="flow-count">1,240 份</div><div class="flow-time">平均 1.2s</div></div>
+                        <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" fill="none" stroke="currentColor" stroke-width="2"/></svg></div><div class="flow-name">平台上云</div><div class="flow-count">1,230 份</div><div class="flow-time">平均 3.5s</div></div>
+                        <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M22 4L12 14.01l-3-3" fill="none" stroke="currentColor" stroke-width="2"/></svg></div><div class="flow-name">数据质控</div><div class="flow-count">1,200 份</div><div class="flow-time">平均 1.8s</div></div>
+                        <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13" fill="none" stroke="currentColor" stroke-width="2"/></svg></div><div class="flow-name">索引上报</div><div class="flow-count">1,195 份</div><div class="flow-time">平均 0.5s</div></div>
+                    </div>
+                </div>
+
+                <div class="chart-row">
+                    <div class="panel">
+                        <div class="panel-title">数据上报时间趋势变化</div>
+                        <div id="chartIndexTrend" class="chart-box"></div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-title">索引上报排行榜</div>
+                        <div class="table-container">
+                            <table id="indexRankTable">
+                                <thead><tr><th>排名</th><th>名称</th><th>上报总数</th><th>成功数</th><th>失败数</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 需求补充：索引上报失败异常情况 -->
+                <div class="chart-row">
+                    <div class="panel">
+                        <div class="panel-title">上报失败原因分布</div>
+                        <div id="chartIndexFailPie" class="chart-box"></div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-title">最新上报失败明细</div>
+                        <div class="table-container" style="max-height: 220px;">
+                            <table>
+                                <thead><tr><th>时间</th><th>机构</th><th>病理号</th><th>失败原因</th><th>状态</th></tr></thead>
+                                <tbody>
+                                    <tr><td>12-04 10:23</td><td>武汉人民医院</td><td>BL2023120401</td><td>数据格式校验不通过</td><td style="color:#ef4444;">待处理</td></tr>
+                                    <tr><td>12-04 09:15</td><td>武汉第一医院</td><td>BL2023120402</td><td>网络超时</td><td style="color:#10b981;">已重试成功</td></tr>
+                                    <tr><td>12-04 08:30</td><td>重庆第一医院</td><td>BL2023120403</td><td>主键冲突</td><td style="color:#ef4444;">待处理</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= 页面4：病理数据调阅监测 ================= -->
+            <div id="page-view" class="page-section">
+                <!-- 需求补充：调阅整体情况 -->
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-title">总调阅次数</div><div class="stat-value">12,450 <span>次</span></div></div>
+                    <div class="stat-card"><div class="stat-title">跨院调阅次数</div><div class="stat-value" style="color:#3b82f6;">4,200 <span>次</span></div></div>
+                    <div class="stat-card"><div class="stat-title">跨院调阅占比</div><div class="stat-value" style="color:#3b82f6;">33.7 <span>%</span></div></div>
+                </div>
+
+                <div class="chart-row">
+                    <div class="panel">
+                        <div class="panel-title">调阅热力地图 (江苏省分布)</div>
+                        <div id="chartViewMap" class="chart-box-large"></div>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
+                        <!-- 需求对应：调阅与被调阅的数据流向 (使用桑基图更直观) -->
+                        <div class="panel" style="flex: 1;">
+                            <div class="panel-title">调阅数据流向 (调阅方机构 → 被调阅方机构)</div>
+                            <div id="chartViewSankey" class="chart-box" style="height: 200px;"></div>
+                        </div>
+                        <div class="chart-row" style="gap: 12px; flex: 1;">
+                            <div class="panel">
+                                <div class="panel-title">跨院调阅人次变化</div>
+                                <div id="chartViewTrend2" class="chart-box" style="height: 120px;"></div>
+                            </div>
+                            <div class="panel">
+                                <div class="panel-title">结算基金支持变化</div>
+                                <div id="chartViewTrend3" class="chart-box" style="height: 120px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 需求对应：机构端、个人端调阅频次 -->
+                <div class="panel">
+                    <div class="panel-title">机构端、机构端(跨院)、个人端调阅频次趋势</div>
+                    <div id="chartViewTrend1" class="chart-box" style="height: 200px;"></div>
+                </div>
+            </div>
+
+            <!-- ================= 页面5：病理存储资源监测 ================= -->
+            <div id="page-storage" class="page-section">
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-title">整体存储总量</div><div class="stat-value">500 <span>TB</span></div></div>
+                    <div class="stat-card"><div class="stat-title">剩余可用容量</div><div class="stat-value">120 <span>TB</span></div></div>
+                    <div class="stat-card"><div class="stat-title">今日新增占用</div><div class="stat-value">2.5 <span>TB</span></div></div>
+                </div>
+
+                <div class="chart-row">
+                    <div class="panel">
+                        <div class="panel-title" id="storageRegionTitle">各地市存储占用情况</div>
+                        <div id="storageList" class="table-container" style="display: none; max-height: 220px;">
+                             <table>
+                                <thead><tr><th>地市</th><th>存储总量</th><th>剩余容量</th></tr></thead>
+                                <tbody>
+                                    <tr><td>南京市</td><td>120 TB</td><td>30 TB</td></tr>
+                                    <tr><td>苏州市</td><td>150 TB</td><td>40 TB</td></tr>
+                                    <tr><td>无锡市</td><td>80 TB</td><td>20 TB</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div id="chartStorageRegionPie" class="chart-box" style="display: none;"></div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-title">门诊/住院拆分存储占比</div>
+                        <div id="chartStorageTypePie" class="chart-box"></div>
+                    </div>
+                </div>
+
+                <div class="chart-row">
+                     <!-- 需求对应：不同病理申请类型展示存储占用情况 -->
+                     <div class="panel">
+                        <div class="panel-title">不同病理申请类型存储占用占比</div>
+                        <div id="chartStorageApplyPie" class="chart-box"></div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-title">存储增量时间变化情况</div>
+                        <div id="chartStorageTrend" class="chart-box"></div>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-title">医疗机构/区域存储占比排行</div>
+                    <div class="table-container" style="max-height: 200px;">
+                        <table id="storageRankTable">
+                            <thead>
+                                <tr><th>排名</th><th>名称</th><th>占用容量</th><th>占比</th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        const areaData = {
+            'nanjing': { name: '南京市', districts: ['xuanwu', 'qinhuai'], orgs: ['江苏省人民医院', '南京鼓楼医院'] },
+            'suzhou': { name: '苏州市', districts: ['gusu', 'wuzhong'], orgs: ['苏州大学附属第一医院', '苏州市立医院'] },
+            'wuxi': { name: '无锡市', districts: ['liangxi', 'binhu'], orgs: ['无锡市人民医院', '无锡市第二人民医院'] },
+            'xuanwu': { name: '玄武区', orgs: ['南京市中心医院'] },
+            'qinhuai': { name: '秦淮区', orgs: ['南京市中医院'] },
+            'gusu': { name: '姑苏区', orgs: ['苏州中医院'] },
+            'wuzhong': { name: '吴中区', orgs: ['吴中人民医院'] },
+            'liangxi': { name: '梁溪区', orgs: ['无锡市第八人民医院'] },
+            'binhu': { name: '滨湖区', orgs: ['无锡市第九人民医院'] }
+        };
+
+        // 全局统一的 8 种病理类型 (病理类型/病理申请类型/病理检查类型 统称)
+        const pathologyTypes = ['常规病理', '术中冷冻', '细胞病理', '免疫组化', '分子病理', '病理会诊', '尸检病理', '其他'];
+        const commonColors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#64748b', '#d946ef'];
+
+        function handleCityChange() {
+            const city = document.getElementById('citySelect').value;
+            const districtSelect = document.getElementById('districtSelect');
+            const orgSelect = document.getElementById('orgSelect');
+            districtSelect.innerHTML = '<option value="">全部区县</option>';
+            orgSelect.innerHTML = '<option value="">全部医疗机构</option>';
+            if (city) {
+                areaData[city].districts.forEach(d => { districtSelect.innerHTML += `<option value="${d}">${areaData[d].name}</option>`; });
+                areaData[city].orgs.forEach(o => { orgSelect.innerHTML += `<option value="${o}">${o}</option>`; });
+            } else {
+                Object.values(areaData).forEach(area => {
+                    if(area.orgs) area.orgs.forEach(o => { orgSelect.innerHTML += `<option value="${o}">${o}</option>`; });
+                });
+            }
+            updateRankings(); updateStorageView();
+        }
+
+        function handleDistrictChange() {
+            const district = document.getElementById('districtSelect').value;
+            const orgSelect = document.getElementById('orgSelect');
+            orgSelect.innerHTML = '<option value="">全部医疗机构</option>';
+            if (district) {
+                areaData[district].orgs.forEach(o => { orgSelect.innerHTML += `<option value="${o}">${o}</option>`; });
+            } else { handleCityChange(); }
+            updateRankings(); updateStorageView();
+        }
+
+        function switchDateTab(type, btn) {
+            document.querySelectorAll('.date-tab').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('customDatePicker').classList.toggle('show', type === 'custom');
+            updateRankings();
+        }
+
+        function toggleMenu(el) {
+            el.classList.toggle('open');
+            el.nextElementSibling.classList.toggle('open');
+        }
+
+        let chartsInitialized = { cloud: false, quality: false, index: false, view: false, storage: false };
+        function switchPage(pageId, el) {
+            document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+            document.querySelectorAll('.submenu-item').forEach(i => i.classList.remove('active'));
+            el.classList.add('active');
+            
+            setTimeout(() => {
+                const pageKey = pageId.replace('page-', '');
+                if (!chartsInitialized[pageKey]) {
+                    initPageCharts(pageKey);
+                    chartsInitialized[pageKey] = true;
+                } else {
+                    const charts = document.querySelectorAll(`#${pageId} .chart-box, #${pageId} .chart-box-large`);
+                    charts.forEach(dom => {
+                        let chartInstance = echarts.getInstanceByDom(dom);
+                        if (chartInstance) chartInstance.resize();
+                    });
+                }
+            }, 50);
+        }
+
+        function updateRankings() {
+            const city = document.getElementById('citySelect').value;
+            let tableData = !city ? 
+                [{ name: '南京市', val1: 500, val2: 520, p: 96 }, { name: '苏州市', val1: 400, val2: 420, p: 94 }, { name: '无锡市', val1: 300, val2: 310, p: 92 }] :
+                [{ name: '玄武区', val1: 60, val2: 65, p: 90 }, { name: '秦淮区', val1: 50, val2: 55, p: 85 }];
+            
+            let html = '', qHtml = '', iHtml = '', sHtml = '';
+            tableData.forEach((item, index) => {
+                const rankClass = index === 0 ? 'rank-1' : index === 1 ? 'rank-2' : index === 2 ? 'rank-3' : 'rank-other';
+                html += `<tr><td><span class="rank-badge ${rankClass}">${index + 1}</span></td><td>${item.name}</td><td>${item.val1} 例</td><td>${item.val2} 张</td></tr>`;
+                qHtml += `<tr><td><span class="rank-badge ${rankClass}">${index + 1}</span></td><td>${item.name}</td><td>${item.val1 + 50}</td><td>${item.val1 + 45}</td><td>${item.p}%</td></tr>`;
+                iHtml += `<tr><td><span class="rank-badge ${rankClass}">${index + 1}</span></td><td>${item.name}</td><td>${item.val1 + 80}</td><td>${item.val1 + 78}</td><td style="color:#ef4444;">${item.val1 - 75}</td></tr>`;
+                sHtml += `<tr><td><span class="rank-badge ${rankClass}">${index + 1}</span></td><td>${item.name}</td><td>${(item.val1 * 0.5).toFixed(1)} TB</td><td>${100 - item.p}%</td></tr>`;
+            });
+            document.querySelector('#cloudRankTable tbody').innerHTML = html;
+            document.querySelector('#qualityRankTable tbody').innerHTML = qHtml;
+            document.querySelector('#indexRankTable tbody').innerHTML = iHtml;
+            document.querySelector('#storageRankTable tbody').innerHTML = sHtml;
+        }
+
+        function updateStorageView() {
+            const isProvince = !document.getElementById('citySelect').value;
+            document.getElementById('storageRegionTitle').innerText = isProvince ? '全省各地市存储占用情况' : '各区县占用容量占比';
+            document.getElementById('storageList').style.display = isProvince ? 'block' : 'none';
+            const pie = document.getElementById('chartStorageRegionPie');
+            pie.style.display = isProvince ? 'none' : 'block';
+            if (!isProvince) setTimeout(() => { if(echarts.getInstanceByDom(pie)) echarts.getInstanceByDom(pie).resize(); }, 50);
+        }
+
+        function initPageCharts(pageKey) {
+            if (pageKey === 'cloud') {
+                echarts.init(document.getElementById('chartCloudPie')).setOption({
+                    tooltip: { trigger: 'item' }, legend: { bottom: 0, icon: 'circle', itemWidth: 8, textStyle:{fontSize:10} },
+                    color: commonColors, series: [{ type: 'pie', radius: ['40%', '65%'], center: ['50%', '45%'], label:{show:false}, data: pathologyTypes.map((name, i) => ({ name, value: 50 - i*5 })) }]
+                });
+                echarts.init(document.getElementById('chartCloudTrend')).setOption({
+                    tooltip: { trigger: 'axis' }, grid: { left: '2%', right: '2%', bottom: '10%', top: '15%', containLabel: true },
+                    xAxis: { type: 'category', data: ['11-28', '11-29', '11-30', '12-01', '12-02', '12-03', '12-04'], axisLine: { lineStyle: { color: '#e2e8f0' } } },
+                    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#f1f5f9' } } },
+                    series: [{ type: 'line', smooth: true, data: [10, 22, 28, 45, 30, 50, 60], itemStyle: { color: '#3b82f6' }, areaStyle: { color: 'rgba(59,130,246,0.2)' } }]
+                });
+            } 
+            else if (pageKey === 'quality') {
+                // 1. 五维雷达图
+                echarts.init(document.getElementById('chartQualityRadar')).setOption({
+                    tooltip: {}, radar: { indicator: [{ name: '一致性', max: 100 }, { name: '完整性', max: 100 }, { name: '时序性', max: 100 }, { name: '准确性', max: 100 }, { name: '可用性', max: 100 }], radius: '60%', splitArea: { areaStyle: { color: ['#f8fafc', '#fff'] } } },
+                    series: [{ type: 'radar', data: [{ value: [95, 98, 92, 96, 94], name: '质控评分', itemStyle: { color: '#3b82f6' }, areaStyle: { color: 'rgba(59,130,246,0.2)' } }] }]
+                });
+                // 2. 不合格占比饼图
+                echarts.init(document.getElementById('chartQualityPie')).setOption({
+                    tooltip: { trigger: 'item', formatter: '{b}<br/>不合格数量: {c} 例<br/>占比: {d}%' }, legend: { bottom: 0, type: 'scroll', textStyle:{fontSize:10}, itemWidth: 8, itemHeight: 8 },
+                    color: commonColors, series: [{ name: '不合格情况', type: 'pie', radius: ['20%', '65%'], center: ['50%', '45%'], roseType: 'area', itemStyle: { borderRadius: 4 }, label: { show: true, formatter: '{b}\n{c}例 ({d}%)', fontSize: 10, color: '#475569' }, labelLine: { length: 8, length2: 10 }, data: pathologyTypes.map((name, i) => ({ name, value: 120 - i * 12 })) }]
+                });
+                // 3. 合格趋势折线图
+                const dates = ['11-28', '11-29', '11-30', '12-01', '12-02', '12-03', '12-04'];
+                echarts.init(document.getElementById('chartQualityLine')).setOption({
+                    tooltip: { trigger: 'axis' }, legend: { bottom: 0, type: 'scroll', itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 10 } }, color: commonColors,
+                    grid: { left: '2%', right: '2%', bottom: '25%', top: '10%', containLabel: true },
+                    xAxis: { type: 'category', boundaryGap: false, data: dates, axisLine: { lineStyle: { color: '#e2e8f0' } }, axisLabel: { fontSize: 10 } },
+                    yAxis: { type: 'value', name: '合格数量', nameTextStyle: { fontSize: 10, color: '#64748b' }, splitLine: { lineStyle: { color: '#f1f5f9' } }, axisLabel: { fontSize: 10 } },
+                    series: pathologyTypes.map((type) => ({ name: type, type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2 }, data: dates.map(() => Math.floor(Math.random() * 80) + 20) }))
+                });
+            }
+            else if (pageKey === 'index') {
+                echarts.init(document.getElementById('chartIndexTrend')).setOption({
+                    tooltip: { trigger: 'axis' }, grid: { left: '2%', right: '2%', bottom: '10%', top: '15%', containLabel: true },
+                    xAxis: { type: 'category', data: ['11-28', '11-29', '11-30', '12-01', '12-02', '12-03', '12-04'], axisLine: { lineStyle: { color: '#e2e8f0' } } },
+                    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#f1f5f9' } } },
+                    series: [{ name: '上报量', type: 'bar', barWidth: '30%', data: [120, 132, 101, 134, 90, 230, 210], itemStyle: { color: '#3b82f6', borderRadius: [4, 4, 0, 0] } }]
+                });
+                echarts.init(document.getElementById('chartIndexFailPie')).setOption({
+                    tooltip: { trigger: 'item', formatter: '{b}: {c}次 ({d}%)' }, legend: { bottom: 0, icon: 'circle', itemWidth: 8 },
+                    color: ['#ef4444', '#f59e0b', '#64748b'], series: [{ type: 'pie', radius: ['40%', '70%'], center: ['50%', '45%'], label: { show: false }, data: [{ value: 6, name: '网络超时' }, { value: 5, name: '格式错误' }, { value: 4, name: '主键冲突' }] }]
+                });
+            }
+            else if (pageKey === 'view') {
+                // 1. 江苏省热力地图
+                const mapChart = echarts.init(document.getElementById('chartViewMap'));
+                if (echarts.getMap('江苏')) {
+                    mapChart.setOption({
+                        tooltip: { trigger: 'item', formatter: '{b}<br/>调阅量: {c} 次' },
+                        visualMap: { min: 0, max: 1000, left: '5%', bottom: '5%', text: ['高', '低'], calculable: true, inRange: { color: ['#e0f2fe', '#38bdf8', '#0284c7', '#ef4444'] } },
+                        series: [{ type: 'map', map: '江苏', roam: true, label: { show: true, fontSize: 9 }, data: [{ name: '南京市', value: 950 }, { name: '苏州市', value: 800 }, { name: '无锡市', value: 600 }, { name: '常州市', value: 400 }, { name: '徐州市', value: 350 }, { name: '南通市', value: 300 }, { name: '扬州市', value: 200 }, { name: '盐城市', value: 150 }, { name: '泰州市', value: 100 }, { name: '镇江市', value: 100 }, { name: '淮安市', value: 80 }, { name: '连云港市', value: 60 }, { name: '宿迁市', value: 40 }] }]
+                    });
+                } else { mapChart.setOption({ title: { text: '地图加载中...', left: 'center', top: 'center' } }); }
+                
+                // 2. 桑基图（数据流向）
+                echarts.init(document.getElementById('chartViewSankey')).setOption({
+                    tooltip: { trigger: 'item', triggerOn: 'mousemove' },
+                    series: [{
+                        type: 'sankey', layout: 'none', emphasis: { focus: 'adjacency' },
+                        data: [{ name: '江苏省人民医院' }, { name: '南京市第一医院' }, { name: '苏州大学附一院' }, { name: '南京市中医院' }, { name: '无锡市人民医院' }],
+                        links: [{ source: '江苏省人民医院', target: '南京市中医院', value: 120 }, { source: '南京市第一医院', target: '南京市中医院', value: 80 }, { source: '苏州大学附一院', target: '无锡市人民医院', value: 60 }, { source: '江苏省人民医院', target: '苏州大学附一院', value: 30 }],
+                        lineStyle: { color: 'gradient', curveness: 0.5 }, label: { fontSize: 10 }
+                    }]
+                });
+
+                const commonGrid = { left: '2%', right: '2%', bottom: '10%', top: '20%', containLabel: true };
+                const commonX = { type: 'category', data: ['11-28', '11-29', '11-30', '12-01', '12-02', '12-03', '12-04'], axisLabel: { fontSize: 10 } };
+                const commonY = { type: 'value', splitLine: { lineStyle: { color: '#f1f5f9' } }, axisLabel: { fontSize: 10 } };
+
+                echarts.init(document.getElementById('chartViewTrend1')).setOption({ tooltip: { trigger: 'axis' }, legend: { bottom: 0, itemWidth: 8, textStyle: {fontSize: 10} }, grid: commonGrid, xAxis: commonX, yAxis: commonY, series: [{ name: '机构端', type: 'line', data: [120, 132, 101, 134, 90, 230, 210], itemStyle: { color: '#3b82f6' } }, { name: '机构端(跨院)', type: 'line', data: [20, 32, 41, 34, 50, 80, 60], itemStyle: { color: '#f59e0b' } }, { name: '个人端', type: 'line', data: [50, 62, 51, 74, 40, 90, 110], itemStyle: { color: '#10b981' } }] });
+                echarts.init(document.getElementById('chartViewTrend2')).setOption({ tooltip: { trigger: 'axis' }, grid: commonGrid, xAxis: commonX, yAxis: commonY, series: [{ type: 'line', data: [15, 20, 18, 25, 30, 28, 35], itemStyle: { color: '#8b5cf6' } }] });
+                echarts.init(document.getElementById('chartViewTrend3')).setOption({ tooltip: { trigger: 'axis' }, grid: commonGrid, xAxis: commonX, yAxis: commonY, series: [{ type: 'bar', barWidth: '40%', data: [1500, 1800, 1600, 2200, 2500, 2800, 3000], itemStyle: { color: '#10b981' } }] });
+            }
+            else if (pageKey === 'storage') {
+                echarts.init(document.getElementById('chartStorageRegionPie')).setOption({ tooltip: { trigger: 'item' }, legend: { bottom: 0, textStyle: {fontSize: 10} }, series: [{ type: 'pie', radius: '60%', center: ['50%', '45%'], label: { show: false }, data: [{ value: 120, name: '玄武区' }, { value: 80, name: '秦淮区' }, { value: 60, name: '鼓楼区' }] }] });
+                echarts.init(document.getElementById('chartStorageTypePie')).setOption({ tooltip: { trigger: 'item' }, legend: { bottom: 0, textStyle: {fontSize: 10} }, color: ['#3b82f6', '#10b981'], series: [{ type: 'pie', radius: ['40%', '65%'], center: ['50%', '45%'], label: { show: false }, data: [{ value: 300, name: '门诊' }, { value: 200, name: '住院' }] }] });
+                echarts.init(document.getElementById('chartStorageApplyPie')).setOption({ tooltip: { trigger: 'item' }, legend: { bottom: 0, type: 'scroll', textStyle: {fontSize: 10} }, color: commonColors, series: [{ type: 'pie', radius: '60%', center: ['50%', '45%'], label: { show: false }, data: pathologyTypes.map((name, i) => ({ name, value: 100 - i*10 })) }] });
+                echarts.init(document.getElementById('chartStorageTrend')).setOption({ tooltip: { trigger: 'axis' }, grid: { left: '2%', right: '2%', bottom: '10%', top: '15%', containLabel: true }, xAxis: { type: 'category', data: ['11-28', '11-29', '11-30', '12-01', '12-02', '12-03', '12-04'] }, yAxis: { type: 'value' }, series: [{ type: 'line', smooth: true, data: [120, 150, 180, 250, 220, 300, 350], itemStyle: { color: '#f59e0b' }, areaStyle: { color: 'rgba(245,158,11,0.2)' } }] });
+            }
+        }
+
+        document.getElementById('cloudAlertList').innerHTML = `
+            <div class="alert-item">
+                <div><svg viewBox="0 0 24 24" style="width:16px;height:16px;color:#f59e0b;"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+                <div><div class="alert-title">南京市第一医院 - 数据中断</div><div class="alert-desc">连续 24 小时无数据上云，请核查网关状态。</div></div>
+            </div>
+            <div class="alert-item" style="background:#fef2f2; border-color:#fecaca;">
+                <div><svg viewBox="0 0 24 24" style="width:16px;height:16px;color:#ef4444;"><path d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+                <div><div class="alert-title" style="color:#991b1b;">苏州附一院 - 积压告警</div><div class="alert-desc" style="color:#b91c1c;">待上云切片积压超过 500 个，处理延迟。</div></div>
+            </div>
+        `;
+
+        window.onload = function() {
+            handleCityChange();
+            initPageCharts('cloud');
+        };
+
+        window.addEventListener('resize', () => {
+            document.querySelectorAll('.chart-box, .chart-box-large').forEach(dom => {
+                let chart = echarts.getInstanceByDom(dom);
+                if (chart) chart.resize();
+            });
+        });
+    </script>
+</body>
+</html>
